@@ -6,6 +6,8 @@ from conduit.extensions import bcrypt, cache, db, migrate, jwt, cors
 from conduit import commands, user, profile, articles
 from conduit.settings import ProdConfig
 from conduit.exceptions import InvalidUsage
+from conduit.admin import admin as admin_blueprint
+from conduit.middleware import RequestMonitorMiddleware
 
 
 def create_app(config_object=ProdConfig):
@@ -22,6 +24,15 @@ def create_app(config_object=ProdConfig):
     register_errorhandlers(app)
     register_shellcontext(app)
     register_commands(app)
+    
+    # Initialize request monitor middleware
+    monitor = RequestMonitorMiddleware(app)
+    
+    # Store monitor in app extensions
+    if not hasattr(app, 'extensions'):
+        app.extensions = {}
+    app.extensions['request_monitor'] = monitor
+    
     return app
 
 
@@ -40,10 +51,12 @@ def register_blueprints(app):
     cors.init_app(user.views.blueprint, origins=origins)
     cors.init_app(profile.views.blueprint, origins=origins)
     cors.init_app(articles.views.blueprint, origins=origins)
+    cors.init_app(admin_blueprint, origins=origins)
 
     app.register_blueprint(user.views.blueprint)
     app.register_blueprint(profile.views.blueprint)
     app.register_blueprint(articles.views.blueprint)
+    app.register_blueprint(admin_blueprint, url_prefix='/admin')
 
 
 def register_errorhandlers(app):

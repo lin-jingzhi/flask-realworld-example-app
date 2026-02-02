@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            background-color: #f5f5f5;
+            color: #333;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        h1 {
+            margin-bottom: 30px;
+            color: #2c3e50;
+        }
+
+        .section {
+            background-color: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        h2 {
+            margin-bottom: 20px;
+            color: #34495e;
+            font-size: 20px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+        }
+
+        table th, table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+
+        table th {
+            background-color: #3498db;
+            color: white;
+        }
+
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 60px;
+            height: 34px;
+        }
+
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            transition: .4s;
+            border-radius: 34px;
+        }
+
+        .toggle-slider:before {
+            position: absolute;
+            content: "";
+            height: 26px;
+            width: 26px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+
+        input:checked + .toggle-slider {
+            background-color: #2ecc71;
+        }
+
+        input:checked + .toggle-slider:before {
+            transform: translateX(26px);
+        }
+
+        .error-rate {
+            font-size: 24px;
+            font-weight: bold;
+            color: #e74c3c;
+        }
+
+        .status-badge {
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            color: white;
+        }
+
+        .status-banned {
+            background-color: #e74c3c;
+        }
+
+        .status-active {
+            background-color: #2ecc71;
+        }
+
+        .status-admin {
+            background-color: #3498db;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Admin Dashboard</h1>
+
+        <div class="section">
+            <h2>Monitoring Dashboard</h2>
+            <div style="display: flex; gap: 20px; margin-bottom: 20px;">
+                <div>
+                    <h3>Error Rate (Last 5 Minutes)</h3>
+                    <div class="error-rate" id="error-rate">0%</div>
+                </div>
+            </div>
+
+            <h3>Top 10 Slowest Endpoints</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Endpoint</th>
+                        <th>Method</th>
+                        <th>Avg Latency (ms)</th>
+                        <th>Requests</th>
+                    </tr>
+                </thead>
+                <tbody id="top-endpoints">
+                    <!-- Data will be populated by JavaScript -->
+                </tbody>
+            </table>
+        </div>
+
+        <div class="section">
+            <h2>User Management</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Username</th>
+                        <th>Email</th>
+                        <th>Admin</th>
+                        <th>Shadow Banned</th>
+                        <th>Created At</th>
+                    </tr>
+                </thead>
+                <tbody id="users-table">
+                    <!-- Data will be populated by JavaScript -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // Function to fetch top slow endpoints
+        function fetchTopEndpoints() {
+            fetch('/admin/api/monitoring/top-slow-endpoints')
+                .then(response => response.json())
+                .then(data => {
+                    const tbody = document.getElementById('top-endpoints');
+                    tbody.innerHTML = '';
+                    data.forEach(item => {
+                        const row = document.createElement('tr');
+                        row.innerHTML = `
+                            <td>${item.endpoint}</td>
+                            <td>${item.method}</td>
+                            <td>${item.avg_latency}</td>
+                            <td>${item.request_count}</td>
+                        `;
+                        tbody.appendChild(row);
+                    });
+                });
+        }
+
+        // Function to fetch error rate
+        function fetchErrorRate() {
+            fetch('/admin/api/monitoring/recent-error-rate')
+                .then(response => response.json())
+                .then(data => {
+                    const errorRateDiv = document.getElementById('error-rate');
+                    errorRateDiv.textContent = `${data.error_rate}%`;
+                });
+        }
+
+        // Function to fetch users
+        function fetchUsers() {
+            fetch('/admin/api/users')
+                .then(response => response.json())
+                .then(data => {
+                    const tbody = document.getElementById('users-table');
+                    tbody.innerHTML = '';
+                    data.forEach(user => {
+                        const row = document.createElement('tr');
+                        row.innerHTML = `
+                            <td>${user.id}</td>
+                            <td>${user.username}</td>
+                            <td>${user.email}</td>
+                            <td>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" ${user.is_admin ? 'checked' : ''} 
+                                           onchange="toggleAdmin(${user.id}, this.checked)">
+                                    <span class="toggle-slider"></span>
+                                </label>
+                            </td>
+                            <td>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" ${user.is_shadow_banned ? 'checked' : ''} 
+                                           onchange="toggleShadowBan(${user.id}, this.checked)">
+                                    <span class="toggle-slider"></span>
+                                </label>
+                            </td>
+                            <td>${new Date(user.created_at).toLocaleString()}</td>
+                        `;
+                        tbody.appendChild(row);
+                    });
+                });
+        }
+
+        // Function to toggle admin status
+        function toggleAdmin(userId, isAdmin) {
+            fetch(`/admin/api/users/${userId}/admin`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                // Refresh users table
+                fetchUsers();
+            });
+        }
+
+        // Function to toggle shadow ban
+        function toggleShadowBan(userId, isBanned) {
+            fetch(`/admin/api/users/${userId}/shadow-ban`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                // Refresh users table
+                fetchUsers();
+            });
+        }
+
+        // Initial fetch
+        fetchTopEndpoints();
+        fetchErrorRate();
+        fetchUsers();
+
+        // Refresh data every 30 seconds
+        setInterval(() => {
+            fetchTopEndpoints();
+            fetchErrorRate();
+        }, 30000);
+    </script>
+</body>
+</html>

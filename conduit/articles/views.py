@@ -33,6 +33,22 @@ def get_articles(tag=None, author=None, favorited=None, limit=20, offset=0):
         res = res.join(Article.author).join(User).filter(User.username == author)
     if favorited:
         res = res.join(Article.favoriters).filter(User.username == favorited)
+    
+    # Shadow ban filter
+    if current_user:
+        if current_user.is_admin:
+            # Admin can see all articles
+            pass
+        else:
+            # Regular user can't see shadow banned users' articles, except their own
+            res = res.join(Article.author).join(User).filter(
+                (User.is_shadow_banned == False) | 
+                (User.id == current_user.id)
+            )
+    else:
+        # Anonymous user can't see shadow banned users' articles
+        res = res.join(Article.author).join(User).filter(User.is_shadow_banned == False)
+    
     return res.offset(offset).limit(limit).all()
 
 
@@ -82,6 +98,23 @@ def get_article(slug):
     article = Article.query.filter_by(slug=slug).first()
     if not article:
         raise InvalidUsage.article_not_found()
+    
+    # Shadow ban check
+    if current_user:
+        if current_user.is_admin:
+            # Admin can see all articles
+            return article
+        elif article.author.user.id == current_user.id:
+            # User can see their own articles
+            return article
+        elif article.author.user.is_shadow_banned:
+            # Regular user can't see shadow banned users' articles
+            raise InvalidUsage.article_not_found()
+    else:
+        # Anonymous user can't see shadow banned users' articles
+        if article.author.user.is_shadow_banned:
+            raise InvalidUsage.article_not_found()
+    
     return article
 
 
@@ -116,8 +149,16 @@ def unfavorite_an_article(slug):
 @use_kwargs({'limit': fields.Int(), 'offset': fields.Int()})
 @marshal_with(articles_schema)
 def articles_feed(limit=20, offset=0):
-    return Article.query.join(current_user.profile.follows). \
-        order_by(Article.createdAt.desc()).offset(offset).limit(limit).all()
+    # Shadow ban filter for feed
+    if current_user.is_admin:
+        # Admin can see all articles in feed
+        return Article.query.join(current_user.profile.follows). 
+            order_by(Article.createdAt.desc()).offset(offset).limit(limit).all()
+    else:
+        # Regular user can't see shadow banned users' articles in feed
+        return Article.query.join(current_user.profile.follows). 
+            join(Article.author).join(User).filter(User.is_shadow_banned == False).
+            order_by(Article.createdAt.desc()).offset(offset).limit(limit).all()
 
 
 ######
@@ -140,6 +181,23 @@ def get_comments(slug):
     article = Article.query.filter_by(slug=slug).first()
     if not article:
         raise InvalidUsage.article_not_found()
+    
+    # Shadow ban check for article
+    if current_user:
+        if current_user.is_admin:
+            # Admin can see all comments
+            return article.comments
+        elif article.author.user.id == current_user.id:
+            # User can see comments on their own articles
+            return article.comments
+        elif article.author.user.is_shadow_banned:
+            # Regular user can't see comments on shadow banned users' articles
+            raise InvalidUsage.article_not_found()
+    else:
+        # Anonymous user can't see comments on shadow banned users' articles
+        if article.author.user.is_shadow_banned:
+            raise InvalidUsage.article_not_found()
+    
     return article.comments
 
 
