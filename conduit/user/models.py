@@ -16,6 +16,8 @@ class User(SurrogatePK, Model):
     updated_at = Column(db.DateTime, nullable=False, default=dt.datetime.utcnow)
     bio = Column(db.String(300), nullable=True)
     image = Column(db.String(120), nullable=True)
+    is_shadow_banned = Column(db.Boolean, default=False, nullable=False)
+    is_admin = Column(db.Boolean, default=False, nullable=False)
     token: str = ''
 
     def __init__(self, username, email, password=None, **kwargs):
@@ -33,6 +35,18 @@ class User(SurrogatePK, Model):
     def check_password(self, value):
         """Check password."""
         return bcrypt.check_password_hash(self.password, value)
+
+    def save(self):
+        """Save the user."""
+        db.session.add(self)
+        db.session.commit()
+        return self
+
+    def delete(self):
+        """Delete the user."""
+        db.session.delete(self)
+        db.session.commit()
+        return self
 
     def __repr__(self):
         """Represent instance as a unique string."""
