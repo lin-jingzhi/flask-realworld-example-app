@@ -42,9 +42,4 @@ db = SQLAlchemy(model_class=CRUDMixin)
 migrate = Migrate()
 cache = Cache()
 cors = CORS()
-
-from conduit.utils import jwt_identity, identity_loader  # noqa
-
 jwt = JWTManager()
-jwt.user_loader_callback_loader(jwt_identity)
-jwt.user_identity_loader(identity_loader)

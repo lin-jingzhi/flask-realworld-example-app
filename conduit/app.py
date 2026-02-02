@@ -3,9 +3,10 @@
 from flask import Flask
 from conduit.extensions import bcrypt, cache, db, migrate, jwt, cors
 
-from conduit import commands, user, profile, articles
+from conduit import commands, user, profile, articles, admin
 from conduit.settings import ProdConfig
 from conduit.exceptions import InvalidUsage
+from conduit.middleware import RequestMonitorMiddleware
 
 
 def create_app(config_object=ProdConfig):
@@ -22,6 +23,7 @@ def create_app(config_object=ProdConfig):
     register_errorhandlers(app)
     register_shellcontext(app)
     register_commands(app)
+    
     return app
 
 
@@ -32,6 +34,14 @@ def register_extensions(app):
     db.init_app(app)
     migrate.init_app(app, db)
     jwt.init_app(app)
+    
+    # Configure JWT callbacks
+    from conduit.utils import jwt_identity, identity_loader
+    jwt.user_loader_callback_loader(jwt_identity)
+    jwt.user_identity_loader(identity_loader)
+    
+    # Initialize request monitoring middleware
+    monitor = RequestMonitorMiddleware(app)
 
 
 def register_blueprints(app):
@@ -44,6 +54,7 @@ def register_blueprints(app):
     app.register_blueprint(user.views.blueprint)
     app.register_blueprint(profile.views.blueprint)
     app.register_blueprint(articles.views.blueprint)
+    app.register_blueprint(admin.admin_blueprint)
 
 
 def register_errorhandlers(app):
@@ -67,6 +78,7 @@ def register_shellcontext(app):
             'Article': articles.models.Article,
             'Tag': articles.models.Tags,
             'Comment': articles.models.Comment,
+            'SystemLog': admin.models.SystemLog,
         }
 
     app.shell_context_processor(shell_context)
