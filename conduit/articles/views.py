@@ -9,6 +9,7 @@ from marshmallow import fields
 
 from conduit.exceptions import InvalidUsage
 from conduit.user.models import User
+from conduit.profile.models import UserProfile
 from .models import Article, Tags, Comment
 from .serializers import (article_schema, articles_schema, comment_schema,
                           comments_schema)
@@ -33,6 +34,14 @@ def get_articles(tag=None, author=None, favorited=None, limit=20, offset=0):
         res = res.join(Article.author).join(User).filter(User.username == author)
     if favorited:
         res = res.join(Article.favoriters).filter(User.username == favorited)
+    
+    # Apply shadow ban filtering
+    if not current_user.is_admin:
+        res = res.join(Article.author).join(UserProfile.user).filter(
+            (User.is_shadow_banned == False) | 
+            (User.id == current_user.id)
+        )
+    
     return res.offset(offset).limit(limit).all()
 
 
@@ -116,8 +125,21 @@ def unfavorite_an_article(slug):
 @use_kwargs({'limit': fields.Int(), 'offset': fields.Int()})
 @marshal_with(articles_schema)
 def articles_feed(limit=20, offset=0):
-    return Article.query.join(current_user.profile.follows). \
-        order_by(Article.createdAt.desc()).offset(offset).limit(limit).all()
+    # Check if user has a profile with follows
+    if not current_user.profile or not hasattr(current_user.profile, 'follows'):
+        return []
+    
+    # Apply shadow ban filtering to feed
+    query = Article.query.join(current_user.profile.follows).join(Article.author).join(UserProfile.user)
+    
+    # Filter out shadow banned users' articles, but allow user to see their own
+    if not current_user.is_admin:
+        query = query.filter(
+            (User.is_shadow_banned == False) | 
+            (User.id == current_user.id)
+        )
+    
+    return query.order_by(Article.createdAt.desc()).offset(offset).limit(limit).all()
 
 
 ######
